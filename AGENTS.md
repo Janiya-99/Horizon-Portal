@@ -52,3 +52,7 @@
   - Use a compact SVG stroke-trace loader for brand/CV-processing transitions and `Skeleton` placeholders (`animate-pulse bg-slate-100 rounded-md`) for table rows and KPI cards during async fetches.
 - **Working Interactive Controls:**
   - Every `Select`, `DropdownMenu`, `Popover`, `Dialog`, `Sheet`, `Tabs`, `Checkbox`, and `Command` (`⌘K`) component must be built with controlled Radix UI / `shadcn/ui` primitives, explicit `z-50` portal poppers, keyboard escape/navigation support, and live state updates. Zero static or non-functional dropdowns.
+
+## 4. Documentation Maintenance Rule
+- **Keep System Documentation Synchronized:**
+  - Whenever a feature, schema migration, API endpoint, background worker, or infrastructure service is completed or modified, update `README.md` and `docs/architecture.md` (and `docs/psql-cheatsheet.md` if database workflows change) before finishing the task.
