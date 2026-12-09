@@ -1,0 +1,137 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: horizon-postgres
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-horizon_db}
+      POSTGRES_USER: ${POSTGRES_USER:-horizon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-horizon_dev_password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-horizon} -d ${POSTGRES_DB:-horizon_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - horizon_net
+
+  minio:
+    image: pgsty/minio:latest
+    container_name: horizon-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-horizon_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-horizon_minio_secret}
+    volumes:
+      - minio_data:/data
+    networks:
+      - horizon_net
+
+  minio-init:
+    image: pgsty/mc:latest
+    container_name: horizon-minio-init
+    depends_on:
+      minio:
+        condition: service_started
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-horizon_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-horizon_minio_secret}
+      MINIO_BUCKET_CVS: ${MINIO_BUCKET_CVS:-horizon-cvs}
+      MINIO_BUCKET_DOCS: ${MINIO_BUCKET_DOCS:-horizon-docs}
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 \"$${MINIO_ROOT_USER}\" \"$${MINIO_ROOT_PASSWORD}\"; do
+        echo 'Waiting for MinIO...';
+        sleep 2;
+      done;
+      mc mb --ignore-existing local/$${MINIO_BUCKET_CVS};
+      mc mb --ignore-existing local/$${MINIO_BUCKET_DOCS};
+      mc anonymous set none local/$${MINIO_BUCKET_CVS};
+      mc anonymous set none local/$${MINIO_BUCKET_DOCS};
+      echo 'Private MinIO buckets initialized.';
+      exit 0;
+      "
+    restart: "no"
+    networks:
+      - horizon_net
+
+  crawl4ai:
+    image: unclecode/crawl4ai:latest
+    container_name: horizon-crawl4ai
+    restart: unless-stopped
+    shm_size: "1gb"
+    ports:
+      - "${CRAWL4AI_PORT:-11235}:11235"
+    environment:
+      CRAWL4AI_API_TOKEN: ${CRAWL4AI_API_TOKEN:-change_me_crawl4ai_token}
+    networks:
+      - horizon_net
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: common-pgadmin
+    restart: unless-stopped
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@horizon.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin123}
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - horizon_net
+
+  ai-python:
+    build:
+      context: ../ai-python
+      dockerfile: Dockerfile
+    container_name: horizon-ai-python
+    restart: unless-stopped
+    ports:
+      - "${AI_PORT:-8000}:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      AI_PORT: 8000
+      DATABASE_URL: postgres://${POSTGRES_USER:-horizon}:${POSTGRES_PASSWORD:-horizon_dev_password}@postgres:5432/${POSTGRES_DB:-horizon_db}?sslmode=disable
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-horizon_minio}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-horizon_minio_secret}
+      MINIO_USE_SSL: "false"
+      MINIO_BUCKET_CVS: ${MINIO_BUCKET_CVS:-horizon-cvs}
+      MINIO_BUCKET_DOCS: ${MINIO_BUCKET_DOCS:-horizon-docs}
+      CRAWL4AI_BASE_URL: http://crawl4ai:11235
+      CRAWL4AI_API_TOKEN: ${CRAWL4AI_API_TOKEN:-change_me_crawl4ai_token}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-replace_with_strong_internal_shared_api_key}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      crawl4ai:
+        condition: service_started
+    networks:
+      - horizon_net
+
+volumes:
+  pgdata:
+  minio_data:
+  pgadmin_data:
+
+networks:
+  horizon_net:
+    driver: bridge

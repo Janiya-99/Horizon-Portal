@@ -1,0 +1,32 @@
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# Go
+/backend-go/bin/
+*.exe
+*.out
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+dist/
+build/
+
+# OS / Editor
+.DS_Store
+*.log
+/docs/psql-cheatsheet.md
+
+
+# Local AI agent dev rules
+.cursorrules
+AGENTS.md
